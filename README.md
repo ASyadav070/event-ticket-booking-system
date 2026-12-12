@@ -1,223 +1,319 @@
 # Event Ticket Booking System
 
-> **Project Status:** **Implementation Complete.**
-> The application is fully implemented according to the approved specification documents.
+A full-stack web application for browsing upcoming events, booking tickets with concurrency-safe seat inventory management, viewing and cancelling reservations, and administering events. Built with **Node.js, TypeScript, Express, PostgreSQL, Prisma**, and **React + TypeScript + Tailwind CSS**.
 
 ---
 
 ## Table of Contents
 
-1. [Project Overview & Implementation Status](#1-project-overview--implementation-status)
-2. [Architecture Overview](#2-architecture-overview)
-3. [Project Setup Instructions (Planned)](#3-project-setup-instructions-planned)
-4. [Environment Variable Documentation](#4-environment-variable-documentation)
-5. [Database Setup & Migration Instructions (Planned)](#5-database-setup--migration-instructions-planned)
-6. [API Documentation](#6-api-documentation)
-7. [Testing Instructions (Planned)](#7-testing-instructions-planned)
-8. [Test Coverage & Report Instructions](#8-test-coverage--report-instructions)
-9. [Screenshots (Placeholder)](#9-screenshots-placeholder)
-10. [My AI Usage](#10-my-ai-usage)
-11. [Submission & Git Requirements](#11-submission--git-requirements)
+1. [Project Overview](#1-project-overview)
+2. [Features](#2-features)
+3. [Technology Stack](#3-technology-stack)
+4. [Project Structure](#4-project-structure)
+5. [Prerequisites](#5-prerequisites)
+6. [Backend Setup and Execution](#6-backend-setup-and-execution)
+7. [Frontend Setup and Execution](#7-frontend-setup-and-execution)
+8. [Database](#8-database)
+9. [API Overview](#9-api-overview)
+10. [Screenshots](#10-screenshots)
+11. [Testing and Test Report](#11-testing-and-test-report)
+12. [My AI Usage](#12-my-ai-usage)
 
 ---
 
-## 1. Project Overview & Implementation Status
+## 1. Project Overview
 
-The Event Ticket Booking System is a full-stack web application consisting of a RESTful backend API (`Node.js` + `TypeScript` + `Express` + `PostgreSQL`) and a Single-Page Application frontend (`React` + `TypeScript` + `Tailwind CSS` + `React Router`).
+The **Event Ticket Booking System** solves the problem of managing event discovery and ticket reservations safely under concurrent demand while enforcing strict role-based access control and booking business rules.
 
-### 1.1 Completed vs. Planned Artifacts
+### User Roles
+- **User (`USER`):** Can register, log in, browse and search upcoming events, book 1–10 tickets per reservation for future events, view their booking history, and cancel their own confirmed bookings before an event starts.
+- **Admin (`ADMIN`):** Seeded via an idempotent database seed script (no public admin registration). Has all user capabilities plus creating, editing, and deleting events, and adding seat capacity.
 
-| Artifact / Feature | Status | Reference |
-|--------------------|--------|-----------|
-| Requirements Analysis | **Completed** | [REQUIREMENTS_DOCUMENT.md](REQUIREMENTS_DOCUMENT.md), [requirements.md](requirements.md) |
-| Open Questions & Ambiguity Resolution | **Completed** | [OPEN_QUESTIONS_DOCUMENT.md](OPEN_QUESTIONS_DOCUMENT.md) |
-| System & Security Architecture | **Completed** | [ARCHITECTURE_DOCUMENT.md](ARCHITECTURE_DOCUMENT.md), [system-architecture.md](system-architecture.md), [security-design.md](security-design.md) |
-| Database Design & Business Rules | **Completed** | [database-design.md](database-design.md), [business-rules.md](business-rules.md) |
-| OpenAPI 3.0.3 Contract | **Completed** | [api-specification.yaml](api-specification.yaml) |
-| Traceability & Testing Strategy | **Completed** | [requirements-traceability.md](requirements-traceability.md), [testing-strategy.md](testing-strategy.md) |
-| Backend API (`backend/`) | **Completed** | `FR-01`–`FR-20`, `API-01`–`API-13` |
-| Frontend SPA (`frontend/`) | **Completed** | `NFR-01`–`NFR-03`, `FE-01`–`FE-09` |
-| PostgreSQL Migrations & Admin Seed (`backend/prisma/`, `backend/seed/admin.ts`) | **Completed** | `FR-03`, `OD-01`, `OD-30` |
-| Unit, Integration & Frontend Test Suites (`backend/tests/`, `frontend/tests/`) | **Completed** | `TD-01`–`TD-06`, `EC-01`–`EC-24` |
-| Raw AI Prompt History (`prompts/`) | **Planned (Required at Submission)** | `GA-08`, `OD-24` |
-| Live Deployment (Optional) | **Planned (Optional / Brownie Points)** | `SD-06`, `OD-29` |
+### Core Workflows
+1. **Discovery:** Visitors and logged-in users browse upcoming events (`startAt > now` UTC) or filter by name, venue, category, date range, and price range with offset pagination.
+2. **Authentication:** Users register with email/password and log in to receive a 15-minute `HS256` JWT access token.
+3. **Booking:** Authenticated users reserve 1–10 tickets; the backend atomically decrements `seatsAvailable` inside a PostgreSQL transaction and snapshots `totalPrice`.
+4. **Cancellation:** Booking owners can cancel `CONFIRMED` bookings before the event starts (all-or-nothing), atomically restoring `ticketCount` to `seatsAvailable`.
+5. **Administration:** Admins manage event details, add seats via `POST /api/events/:id/add-seats`, and delete events that have no confirmed bookings.
 
 ---
 
-## 2. Architecture Overview
+## 2. Features
 
-- **Backend (`backend/`):** Layered monolith (`Controllers` → `Services` → `Repositories`) built with **Node.js, TypeScript, and Express** (`FR-02`, `RQ-01`), adhering to SOLID principles (`NFR-05`).
-- **Database (`PostgreSQL`):** Relational persistence via **PostgreSQL** (`FR-03`, `OD-30`). **Prisma** is the ORM (`ARCHITECTURE_DOCUMENT.md` §1.2). Tables: `users`, `events`, `bookings`.
-- **Frontend (`frontend/`):** Client-side SPA built with **React, TypeScript, Tailwind CSS, HTML5/CSS3, and React Router** (`NFR-01`, `NFR-02`, `OD-22`), using static placeholder images (`OD-21`).
-- **Authentication & RBAC:** Stateless **JWT** access tokens with **15-minute expiry** and no refresh tokens (`FR-05`, `OD-04`). Passwords hashed with `bcrypt` (`FR-18`). `role` (`USER` or `ADMIN`) included in JWT for frontend UI gating (`FE-08`, `OD-20`), with independent backend authorization enforcement.
-- **Concurrency Safety:** PostgreSQL transactions with atomic conditional seat updates (`WHERE seatsAvailable >= :tickets`) and `CHECK (seatsAvailable >= 0)` (`BR-06`, `OD-16`).
-
-For full details, see [system-architecture.md](system-architecture.md), [database-design.md](database-design.md), and [security-design.md](security-design.md).
-
----
-
-## 3. Project Setup Instructions
-
-> `[PLACEHOLDER: Update exact package manager commands, Node.js/PostgreSQL versions, and local ports once backend/package.json and frontend/package.json are created.]`
-
-### Prerequisites (Per Approved Stack)
-- **Node.js** (`[PLACEHOLDER: specify target LTS version]`) & npm
-- **PostgreSQL** (`[PLACEHOLDER: specify target version]`)
-- **Git** (fresh repository with first commit dated **after 11 December 2026** per `SD-03` / `RQ-02`)
-
-### Local Setup Steps
-1. **Clone the repository:**
-   `[PLACEHOLDER: git clone <PUBLIC_GITHUB_REPO_URL>]`
-2. **Backend setup (`backend/`):**
-   - Navigate to `backend/`, copy `.env.example` to `.env`, and configure the environment variables listed in Section 4.
-   - Install dependencies (`[PLACEHOLDER: npm install]`).
-   - Run database migrations and seed the initial admin user (see Section 5).
-   - Start the backend development server (`[PLACEHOLDER: npm run dev]` on `[PLACEHOLDER: http://localhost:<BACKEND_PORT>]`).
-3. **Frontend setup (`frontend/`):**
-   - Navigate to `frontend/`, copy `.env.example` to `.env`, and configure frontend environment variables (`[PLACEHOLDER: document exact frontend env vars once created]`).
-   - Install dependencies (`[PLACEHOLDER: npm install]`).
-   - Start the frontend development server (`[PLACEHOLDER: npm run dev]` on `[PLACEHOLDER: http://localhost:<FRONTEND_PORT>]`).
+- **User Registration & Login:** Secure registration and login with JWT authentication.
+- **Event Listing & Search:** Browse, search, and filter events with pagination.
+- **Admin Event Management:** Create, edit, and delete events.
+- **Ticket Booking:** Book tickets with real-time seat availability management.
+- **Booking History:** View personal booking history.
+- **Booking Cancellation:** Cancel bookings with automatic seat restoration.
+- **Security & Validation:** Authorization checks and business-rule validations.
 
 ---
 
-## 4. Environment Variable Documentation
+## 3. Technology Stack
 
-The following environment variables are defined in [ARCHITECTURE_DOCUMENT.md](ARCHITECTURE_DOCUMENT.md) (§2, §9.1):
-
-### Backend (`backend/.env`)
-
-| Variable | Required | Description | Source |
-|----------|----------|-------------|--------|
-| `PORT` | Yes | HTTP server listen port | `ARCHITECTURE_DOCUMENT.md` §2 |
-| `DATABASE_URL` | Yes | PostgreSQL connection string (dev/prod/test) | `ARCHITECTURE_DOCUMENT.md` §2, `FR-03` |
-| `JWT_SECRET` | Yes | Secret key used to sign and verify JWT access tokens | `ARCHITECTURE_DOCUMENT.md` §2, §8.1 |
-| `ADMIN_EMAIL` | Yes (for seed) | Email for the seeded initial admin account | `ARCHITECTURE_DOCUMENT.md` §9.1, `OD-01` |
-| `ADMIN_PASSWORD` | Yes (for seed) | Password for the seeded initial admin account (must meet `OD-03` complexity) | `ARCHITECTURE_DOCUMENT.md` §9.1, `OD-01` |
-
-> `[PLACEHOLDER: Document any additional environment variables (e.g., test database URL, CORS allowed origin, frontend API base URL in frontend/.env.example) only if introduced during implementation.]`
+| Layer | Technologies & Versions |
+|-------|-------------------------|
+| **Backend** | Node.js `v20.20.2`, TypeScript `^5.7.3`, Express `^4.21.2`, Zod `^3.24.2`, `cors` `^2.8.5`, `express-rate-limit` `^7.5.0`, `dotenv` `^16.4.7` |
+| **Frontend** | React `^19.0.0`, React DOM `^19.0.0`, React Router DOM `^7.1.5`, TypeScript `^5.7.3`, Tailwind CSS `^4.0.9` (`@tailwindcss/vite`) |
+| **Database** | PostgreSQL `17.12` (Supabase Session Pooler for development; local PostgreSQL `17.12` for integration tests) |
+| **ORM** | Prisma `6.19.3` (`prisma` & `@prisma/client` `^6.4.1`) |
+| **Authentication** | `jsonwebtoken` `^9.0.2` (`HS256`, `15m` expiry), `bcrypt` `^5.1.1` |
+| **Testing Tools** | Vitest `^3.0.7`, `@vitest/coverage-v8` `^3.0.7`, Supertest `^7.0.0`, `@testing-library/react` `^16.2.0`, `@testing-library/jest-dom` `^6.6.3`, `@testing-library/user-event` `^14.6.1`, `jsdom` `^26.0.0` |
+| **Build Tools** | `tsc` (TypeScript compiler), `tsx` `^4.19.3`, Vite `^6.2.0` |
 
 ---
 
-## 5. Database Setup & Migration Instructions
+## 4. Project Structure
 
-- **Database Engine:** PostgreSQL (`FR-03`, `OD-30`). An in-memory database is **not** permitted.
-- **Schema & Migrations:** Defined in `backend/prisma/schema.prisma` and `backend/prisma/migrations/` (`ARCHITECTURE_DOCUMENT.md` §2, [database-design.md](database-design.md)).
-- **Initial Admin Seeding (`OD-01`):** One initial admin is seeded via `backend/seed/admin.ts` using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Public admin registration is disabled.
-
-### Commands
-> `[PLACEHOLDER: Confirm exact Prisma CLI and npm script commands once backend/package.json is created.]`
-1. Ensure PostgreSQL is running and `DATABASE_URL` is set in `backend/.env`.
-2. Apply migrations (`[PLACEHOLDER: npx prisma migrate deploy / dev]`).
-3. Run the admin seed script (`[PLACEHOLDER: npx ts-node seed/admin.ts or npm run seed]`).
-
-> **Schema Note (`OD-07`):** `OD-07` specifies storing timestamps in UTC and retaining the event's IANA timezone for venue-local display, while `ARCHITECTURE_DOCUMENT.md` §5.2 defines `events.startAt` as `TIMESTAMP WITH TIME ZONE` without a separate `timezone` column. Confirm whether to add a `timezone` column before generating the initial migration.
-
----
-
-## 6. API Documentation
-
-The authoritative machine-readable contract is [api-specification.yaml](api-specification.yaml) (OpenAPI `3.0.3`).
-
-### Conventions (`OD-17` / `API-12`, `OD-18` / `API-13`)
-- **Base Path:** `/api`
-- **Format:** JSON request and response bodies; ISO 8601 UTC timestamps (`2026-12-11T14:30:00Z`).
-- **Pagination:** Offset-based (`?page=1&limit=10`), default `limit=10`, maximum `limit=100`.
-- **Standard Error Envelope:**
-  ```json
-  {
-    "error": {
-      "code": "ERROR_CODE",
-      "message": "Human-readable description",
-      "details": {}
-    }
-  }
-  ```
-
-### Endpoints Summary (11 Endpoints)
-
-| Method | Path | Access | Summary |
-|--------|------|--------|---------|
-| `POST` | `/api/auth/register` | Public | Register a new `USER` (returns user details only, no token; `OD-03`, `OD-05`) |
-| `POST` | `/api/auth/login` | Public | Authenticate by email & password; returns user + 15-min JWT (`OD-04`, `OD-05`) |
-| `GET` | `/api/events` | Public *(Deviation risk: `OD-02`)* | Paginated list of upcoming events (`startAt > now` UTC) |
-| `GET` | `/api/events/search` | Public *(Deviation risk: `OD-02`)* | Search by `name`, `venue` (case-insensitive partial), `category` (`CONCERT`, `CONFERENCE`, `SPORTS`, `THEATRE`), `startAtGte`/`startAtLte`, `priceGte`/`priceLte` (inclusive, independent) |
-| `POST` | `/api/events` | Admin (`ADMIN`) | Create event; enforces case-insensitive unique `eventCode` (`BR-01`, `OD-06`) |
-| `PUT` | `/api/events/:id` | Admin (`ADMIN`) | Partial update; `seatsAvailable` excluded (`API-06`); blocks past `startAt` (`OD-10`) |
-| `DELETE` | `/api/events/:id` | Admin (`ADMIN`) | Delete event; blocked (`409 EVENT_HAS_BOOKINGS`) if confirmed bookings exist (`OD-11`) |
-| `POST` | `/api/events/:id/book` | Authenticated | Book `1`–`10` tickets (`OD-12`) for future event (`startAt > now`, `OD-08`); atomic seat decrement & `totalPrice` snapshot (`BR-04`, `OD-28`) |
-| `POST` | `/api/events/:id/add-seats` | Admin (`ADMIN`) | Increase `seatsAvailable` by positive integer `seats` (`FR-13`) |
-| `GET` | `/api/bookings/me` | Authenticated | Paginated list of the logged-in user's bookings (`FR-14`) |
-| `POST` | `/api/bookings/:id/cancel` | Authenticated (Owner) | All-or-nothing (`OD-13`) cancellation before event start; restores `ticketCount` to `seatsAvailable` (`BR-05`) |
-
----
-
-## 7. Testing Instructions
-
-
-- **Methodology (`TD-01`, `TD-02`):** Follow strict **TDD (Red-Green-Refactor)**, with failing tests committed before passing implementation, especially for backend logic.
-- **Database for Integration Tests (`FR-03`, `OD-30`, `C-04`):** Integration tests (`backend/tests/integration/`) **must** run against a real **PostgreSQL** test database/schema via `backend/tests/setup.ts` (no in-memory database substitute).
-- **Recommended Test Runners:** Jest or Vitest + Supertest (backend); Vitest + React Testing Library (frontend).
-- **Mandatory Coverage Scope (`TD-05`, `TD-06`, `EC-01`–`EC-24`):** Service-layer unit tests, all 11 API endpoints, and all 24 edge cases (`EC-01`–`EC-24`) detailed in [testing-strategy.md](testing-strategy.md).
-
-### Test Commands
-- Backend unit & integration tests: `[PLACEHOLDER: npm test]` (in `backend/`)
-- Frontend component & page tests: `[PLACEHOLDER: npm test]` (in `frontend/`)
-
----
-
-## 8. Test Coverage & Report Instructions
-
-- **Backend Coverage Target (`TD-03`, `OD-25`):** **≥ 80% backend test coverage**, with 100% of critical business rules (`BR-01`–`BR-06`) covered.
-- **Report Requirement (`TD-04`, `SD-02`):** Before final submission, run the full test suite with coverage enabled (`[PLACEHOLDER: npm run test:coverage]`) and paste the actual pass/fail counts and coverage summary below.
-
-### Test Report
 ```text
-[PLACEHOLDER: Paste actual test runner output (pass/fail counts, test suites, and coverage % for statements/branches/functions/lines) after executing tests against real PostgreSQL.]
+.
+├── backend/
+│   ├── prisma/
+│   │   ├── migrations/
+│   │   └── schema.prisma
+│   ├── seed/
+│   │   └── admin.ts
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── repositories/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── types/
+│   │   ├── utils/
+│   │   ├── app.ts
+│   │   └── server.ts
+│   ├── tests/
+│   │   ├── integration/
+│   │   ├── unit/
+│   │   └── setup.ts
+│   ├── .env.example
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vitest.config.ts
+├── frontend/
+│   ├── src/
+│   │   ├── api/
+│   │   ├── components/
+│   │   ├── contexts/
+│   │   ├── pages/
+│   │   ├── types/
+│   │   ├── utils/
+│   │   ├── App.tsx
+│   │   ├── index.css
+│   │   ├── main.tsx
+│   │   └── vite-env.d.ts
+│   ├── tests/
+│   │   ├── App.test.tsx
+│   │   └── setup.ts
+│   ├── .env.example
+│   ├── index.html
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vite.config.ts
+├── prompts/
+├── api-specification.yaml
+├── ARCHITECTURE_DOCUMENT.md
+├── business-rules.md
+├── database-design.md
+├── OPEN_QUESTIONS_DOCUMENT.md
+├── README.md
+├── REQUIREMENTS_DOCUMENT.md
+├── requirements-traceability.md
+├── requirements.md
+├── security-design.md
+├── system-architecture.md
+└── testing-strategy.md
 ```
 
 ---
 
-## 9. Screenshots (Placeholder)
+## 5. Prerequisites
 
-Per `SD-02`, include screenshots of the final running SPA in action (dashboard, search/filter, booking flow, My Bookings, and Admin UI):
-
-- `[PLACEHOLDER: Add screenshot — Public Upcoming Events Dashboard & Search]`
-- `[PLACEHOLDER: Add screenshot — Login / Register Forms]`
-- `[PLACEHOLDER: Add screenshot — Ticket Booking Flow]`
-- `[PLACEHOLDER: Add screenshot — My Bookings & Conditional Cancel Button]`
-- `[PLACEHOLDER: Add screenshot — Admin Event Management UI]`
+- **Node.js:** `v20.x` (verified on `v20.20.2`) and `npm` (`10.x`)
+- **PostgreSQL:** `17.x` (verified on PostgreSQL `17.12` local test database and Supabase PostgreSQL `17.12`)
+- **Git:** `2.x`
 
 ---
 
-## 10. My AI Usage
+## 6. Backend Setup and Execution
 
-*(Required by `GA-05`, `GA-06`, `GA-07`, `GA-08`, and `OD-24`)*
+1. **Install dependencies:**
+   ```bash
+   cd backend
+   npm install
+   ```
 
-### 10.1 AI Tools Used
-- `[PLACEHOLDER: List every AI tool/model used during planning, development, testing, and debugging (e.g., Antigravity / Gemini, GitHub Copilot, ChatGPT, Claude).]`
+2. **Configure environment variables:**
+   Copy `backend/.env.example` to `backend/.env` and fill in your values:
+   ```env
+   PORT=3000
+   NODE_ENV=development
+   CORS_ORIGIN=http://localhost:5173
 
-### 10.2 How AI Was Used (With Concrete Examples)
-- **Requirements, Architecture & Specification (Plan Mode):** `[PLACEHOLDER: Describe how AI assisted in analyzing the assessment PDF, resolving open questions, and producing the architecture and specification documents.]`
-- **Backend & TDD:** `[PLACEHOLDER: Provide concrete examples of how AI was used for writing failing tests, implementing services/controllers, or debugging.]`
-- **Frontend & Styling:** `[PLACEHOLDER: Provide concrete examples of how AI assisted with React components, Tailwind CSS, or form validation.]`
+   # PostgreSQL (Supabase Session Pooler - port 5432)
+   DATABASE_URL=postgresql://postgres.[YOUR-PROJECT-REF]:[YOUR-PASSWORD]@aws-0-[YOUR-REGION].pooler.supabase.com:5432/postgres?sslmode=require
 
-### 10.3 Reflection on AI Impact
-- `[PLACEHOLDER: Write a personal reflection on how AI affected productivity, code quality, TDD discipline, edge-case discovery, and what required human verification/correction.]`
+   # Dedicated local PostgreSQL test database (MUST be separate from DATABASE_URL)
+   TEST_DATABASE_URL=postgresql://ticket_test_user:[YOUR-PASSWORD]@localhost:5432/ticket_booking_test
 
-### 10.4 Prompt History & Commit Attribution Requirements (`GA-03`, `GA-04`, `GA-08`, `GA-09`, `OD-24`)
-- **Raw Prompt Archive (`prompts/`):** Every AI chat session used in this assessment must be saved in `prompts/` at the repository root in its **original, complete, unedited form** (`.md`, `.json`, `.jsonl`, `.txt`, or public share links). Redactions are permitted **only** for credentials, personal info, or local file paths.
-- **Git Co-Authorship Trailer:** Every commit where AI contributed must end with **two blank lines** followed by:
-  ```text
+   JWT_SECRET=replace-with-a-strong-random-secret-key-min-32-chars
 
+   # Initial Admin Seed
+   ADMIN_EMAIL=admin@example.com
+   ADMIN_PASSWORD=AdminPassword123!
+   ```
 
-  Co-authored-by: AI Tool Name <AI@users.noreply.github.com>
+3. **Generate Prisma Client & apply migrations:**
+   ```bash
+   npm run prisma:generate
+   npm run prisma:migrate:deploy
+   ```
+
+4. **Seed the initial Admin user (idempotent):**
+   ```bash
+   npm run seed
+   ```
+
+5. **Start the backend development server:**
+   ```bash
+   npm run dev
+   ```
+   The API listens on **`http://localhost:3000`** (base path `/api`).
+
+---
+
+## 7. Frontend Setup and Execution
+
+1. **Install dependencies:**
+   ```bash
+   cd frontend
+   npm install
+   ```
+
+2. **Environment variables:**
+   `frontend/.env.example` defines:
+   ```env
+   VITE_API_BASE_URL=http://localhost:3000/api
+   ```
+   In local development, `vite.config.ts` also proxies `/api` requests to `http://localhost:3000`.
+
+3. **Start the frontend development server:**
+   ```bash
+   npm run dev
+   ```
+   The SPA runs on **`http://localhost:5173`**.
+
+4. **Build for production:**
+   ```bash
+   npm run build
+   ```
+
+---
+
+## 8. Database
+
+The PostgreSQL schema is managed with **Prisma 6.19.3** (`backend/prisma/schema.prisma`) and SQL migrations (`backend/prisma/migrations/0001_init/migration.sql`):
+
+- **`users`:** `id` (UUID PK), `email` (unique), `passwordHash`, `role` (`USER` | `ADMIN`, default `USER`), `createdAt`, `updatedAt`.
+- **`events`:** `id` (UUID PK), `eventCode` (unique + case-insensitive `LOWER("eventCode")` unique index), `name`, `venue`, `category` (`CONCERT` | `CONFERENCE` | `SPORTS` | `THEATRE`), `startAt` (`TIMESTAMPTZ` UTC), `ticketPrice` (`DECIMAL(10,2)`, `CHECK ("ticketPrice" > 0)`), `seatsAvailable` (`INTEGER`, `CHECK ("seatsAvailable" >= 0)`), `createdAt`, `updatedAt`.
+- **`bookings`:** `id` (UUID PK), `userId` (FK -> `users.id` `ON DELETE CASCADE`), `eventId` (FK -> `events.id` `ON DELETE RESTRICT`), `ticketCount` (`CHECK ("ticketCount" >= 1)`), `totalPrice` (`DECIMAL(10,2)` snapshot), `status` (`CONFIRMED` | `CANCELLED`), `bookedAt`, `createdAt`, `updatedAt`.
+
+Integration tests use `TEST_DATABASE_URL` exclusively via `backend/tests/setup.ts` and throw if `TEST_DATABASE_URL` is missing or matches `DATABASE_URL`.
+
+---
+
+## 9. API Overview
+
+Base path: `/api` (full contract in [api-specification.yaml](api-specification.yaml)).
+
+| Method | Path | Access | Description |
+|--------|------|--------|-------------|
+| `POST` | `/api/auth/register` | Public | Register a new `USER` account (`201`, returns `{ user }` without token) |
+| `POST` | `/api/auth/login` | Public | Authenticate by email & password (`200`, returns `{ user, token }`) |
+| `GET` | `/api/events` | Public | Paginated list of upcoming events (`startAt > now` UTC) |
+| `GET` | `/api/events/search` | Public | Filter by `name`, `venue`, `category`, `startAtGte`/`startAtLte`, `priceGte`/`priceLte` |
+| `POST` | `/api/events` | Admin | Create event (`201`); enforces case-insensitive unique `eventCode` |
+| `PUT` | `/api/events/:id` | Admin | Partial update (`200`); `seatsAvailable` excluded; blocks past `startAt` |
+| `DELETE` | `/api/events/:id` | Admin | Delete event (`204`); blocked (`409 EVENT_HAS_BOOKINGS`) if confirmed bookings exist |
+| `POST` | `/api/events/:id/book` | Authenticated | Book `1`–`10` tickets (`201`) with atomic seat decrement & `totalPrice` snapshot |
+| `POST` | `/api/events/:id/add-seats` | Admin | Increment `seatsAvailable` by positive integer `seats` (`200`) |
+| `GET` | `/api/bookings/me` | Authenticated | Paginated list of the authenticated user's bookings (`200`) |
+| `POST` | `/api/bookings/:id/cancel` | Owner | All-or-nothing cancellation before event start (`200`), restores `seatsAvailable` |
+
+---
+
+## 10. Screenshots
+
+> Screenshots of the running application will be added here prior to final submission.
+
+#### Login
+`<!-- Screenshot placeholder: screenshots/login.png -->`
+
+#### Registration
+`<!-- Screenshot placeholder: screenshots/registration.png -->`
+
+#### Events listing
+`<!-- Screenshot placeholder: screenshots/events-list.png -->`
+
+#### Booking
+`<!-- Screenshot placeholder: screenshots/booking.png -->`
+
+#### My Bookings
+`<!-- Screenshot placeholder: screenshots/my-bookings.png -->`
+
+#### Admin event management
+`<!-- Screenshot placeholder: screenshots/admin-events.png -->`
+
+---
+
+## 11. Testing and Test Report
+
+### Running Automated Tests & Builds
+
+- **Backend unit & integration tests (requires local PostgreSQL `TEST_DATABASE_URL`):**
+  ```bash
+  cd backend
+  npm test
+  npm run test:coverage
+  npm run build
   ```
-- Commits without AI assistance must **not** carry the AI co-author trailer (`GA-09`).
+- **Frontend unit/component tests & production build:**
+  ```bash
+  cd frontend
+  npm test
+  npm run build
+  ```
+
+> **Note:** Automated backend integration tests run against the local PostgreSQL `TEST_DATABASE_URL` using Supertest and Prisma, whereas live browser integration checks validate the Vite dev server communicating with the Express API over HTTP/CORS.
+
+### Latest Verified Results
+
+- **Backend (`npm run test:coverage`):**
+  - **Test files:** 15 passed
+  - **Tests:** 66 passed
+  - **Failed tests:** 0
+  - **Statements:** 93.96%
+  - **Branches:** 81.86%
+  - **Functions:** 95.29%
+  - **Lines:** 93.96%
+- **Frontend Production Build (`npm run build`):**
+  - Successful (`tsc -b && vite build`) after resolving the TypeScript test-mock error.
 
 ---
 
-## 11. Submission & Git Requirements
+## 12. My AI Usage
 
-- **Repository (`SD-01`, `SD-03`, `SD-07`, `OD-23`, `OD-26`, `RQ-02`):** Fresh public GitHub repository (`[PLACEHOLDER: <PUBLIC_GITHUB_REPO_URL>]`) with the first commit dated **after 11 December 2026**. (If submitting via Git bundle per `SD-08`, run `git bundle create <your-full-name>.bundle --all` and verify with `git bundle verify <your-full-name>.bundle`.)
-- **Originality (`SD-04`, `SD-05`):** 100% original to this assessment; no code reused from prior Incubyte katas.
-- **Live URL (Optional — `SD-06`, `OD-29`):** `[PLACEHOLDER: <OPTIONAL_LIVE_DEPLOYMENT_URL_OR_N/A>]`
+### AI Tools Used
+- **ChatGPT:** Used for planning, clarifying requirements, generating prompts for coding agents, reviewing implementation decisions, troubleshooting, and guiding integration testing and documentation.
+- **OpenCode:** Used during initial specification and requirements-document generation.
+- **Antigravity:** Used for specification work and implementation across the assigned development stages.
+- **Roo Code:** Used for implementation work, including assigned development stages.
+
+### How AI Assisted
+AI tools assisted across requirements analysis, drafting OpenAPI/architecture specifications, scaffolding TypeScript/Express/Prisma and React/Tailwind modules, writing TDD unit and integration tests, debugging build and database-isolation issues, and organizing documentation.
+
+### Reflection
+AI significantly accelerated boilerplate generation, test authoring, and exploring implementation options such as Prisma transaction patterns and test-database isolation. However, AI-generated code and suggestions required continuous human review and verification—for example, catching subtle integration issues during live testing (such as event deletion behavior when cancelled bookings exist and cancellation response fields) and resolving TypeScript build errors. Ultimately, developer oversight, architectural decisions, and manual verification remained essential to ensure correctness and adherence to the approved specifications.
