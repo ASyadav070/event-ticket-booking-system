@@ -46,12 +46,10 @@ export interface PaginatedBookingsResponse {
 }
 
 export interface CancelBookingResponse {
-  booking: {
-    id: string;
-    status: 'CANCELLED';
-    ticketCount: number;
-    seatsRestored: number;
-  };
+  id: string;
+  status: 'CANCELLED';
+  ticketCount: number;
+  seatsRestored: number;
 }
 
 export interface ApiErrorEnvelope {

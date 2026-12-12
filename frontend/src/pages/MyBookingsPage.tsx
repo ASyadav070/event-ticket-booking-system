@@ -46,9 +46,13 @@ export function MyBookingsPage() {
     try {
       const res = await cancelBooking(bookingId);
       setActionMessage(
-        `Booking cancelled. ${res.booking.seatsRestored} seat(s) restored.`,
+        `Booking cancelled. ${res.seatsRestored} seat(s) restored.`,
       );
-      await loadBookings(page);
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.id === bookingId ? { ...b, status: 'CANCELLED' } : b,
+        ),
+      );
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message);
@@ -91,11 +95,10 @@ export function MyBookingsPage() {
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        booking.status === 'CONFIRMED'
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${booking.status === 'CONFIRMED'
                           ? 'bg-emerald-50 text-emerald-700'
                           : 'bg-slate-100 text-slate-600'
-                      }`}
+                        }`}
                     >
                       {booking.status}
                     </span>

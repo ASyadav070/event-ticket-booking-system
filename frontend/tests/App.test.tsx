@@ -133,12 +133,10 @@ describe('Frontend Application Tests (FE-01..FE-09, EC-13..EC-15, EC-20)', () =>
       total: 2,
     });
     const cancelSpy = vi.spyOn(bookingApi, 'cancelBooking').mockResolvedValue({
-      booking: {
-        id: 'b1',
-        status: 'CANCELLED',
-        ticketCount: 2,
-        seatsRestored: 2,
-      },
+      id: 'b1',
+      status: 'CANCELLED',
+      ticketCount: 2,
+      seatsRestored: 2,
     });
 
     render(
@@ -154,7 +152,7 @@ describe('Frontend Application Tests (FE-01..FE-09, EC-13..EC-15, EC-20)', () =>
 
     await userEvent.click(cancelButtons[0]);
     expect(cancelSpy).toHaveBeenCalledWith('b1');
-    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
   it('validates password complexity on RegisterPage and submits valid login', async () => {
