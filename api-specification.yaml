@@ -1,0 +1,741 @@
+openapi: 3.0.3
+info:
+  title: Event Ticket Booking System API
+  version: 1.0.0
+  description: |
+    RESTful API specification for the Event Ticket Booking System.
+    Authoritative sources: REQUIREMENTS_DOCUMENT.md, OPEN_QUESTIONS_DOCUMENT.md, ARCHITECTURE_DOCUMENT.md.
+    Conventions (OWNER DECISION OD-17 / API-12): JSON request/response bodies, ISO 8601 UTC timestamps,
+    consistent error envelope, standard HTTP status codes, offset pagination (OD-18 / API-13).
+servers:
+  - url: /api
+    description: Base API path (HTTP in local dev, HTTPS in production)
+
+tags:
+  - name: Auth
+    description: User registration and authentication (FR-04, FR-05, FR-06)
+  - name: Events
+    description: Public event browsing/search (OD-02) and Admin event management (FR-07..FR-11, FR-13)
+  - name: Bookings
+    description: Authenticated ticket booking, history, and cancellation (FR-12, FR-14, FR-15)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT access token with 15-minute expiry (OWNER DECISION OD-04).
+        No refresh tokens in initial scope. Payload includes sub, email, role, iat, exp (OD-20).
+        Algorithm: HS256 (RECOMMENDED design decision).
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: 1-indexed page number (OWNER DECISION OD-18 / API-13)
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+      description: Page size, default 10, max 100 (OWNER DECISION OD-18 / API-13)
+    EventIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Event UUID
+    BookingIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Booking UUID
+
+  schemas:
+    Role:
+      type: string
+      enum: [USER, ADMIN]
+    EventCategory:
+      type: string
+      enum: [CONCERT, CONFERENCE, SPORTS, THEATRE]
+      description: Fixed category enum (OWNER DECISION OD-09)
+    BookingStatus:
+      type: string
+      enum: [CONFIRMED, CANCELLED]
+      description: Booking status enum (OWNER DECISION OD-15)
+
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+
+    Event:
+      type: object
+      required: [id, eventCode, name, venue, category, startAt, ticketPrice, seatsAvailable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventCode:
+          type: string
+          pattern: '^[A-Z0-9-]+$'
+          example: CONCERT-2026-001
+          description: Uppercase alphanumeric characters and hyphens; unique case-insensitively (BR-01, OD-06)
+        name:
+          type: string
+          example: Summer Concert
+        venue:
+          type: string
+          example: Arena
+        category:
+          $ref: '#/components/schemas/EventCategory'
+        startAt:
+          type: string
+          format: date-time
+          example: '2026-12-25T20:00:00Z'
+          description: ISO 8601 UTC timestamp (OD-07, OD-17)
+        ticketPrice:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          example: 50.00
+        seatsAvailable:
+          type: integer
+          minimum: 0
+          example: 100
+
+    Booking:
+      type: object
+      required: [id, eventId, ticketCount, totalPrice, status, bookedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        ticketCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+        totalPrice:
+          type: number
+          format: double
+          description: Immutable price snapshot at booking time (BR-04, OD-28)
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        bookedAt:
+          type: string
+          format: date-time
+
+    PaginatedEventsResponse:
+      type: object
+      required: [events, page, limit, total]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+
+    PaginatedBookingsResponse:
+      type: object
+      required: [bookings, page, limit, total]
+      properties:
+        bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      description: Standard error envelope (OWNER DECISION OD-17 / API-12; specific error codes are RECOMMENDED unless noted)
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - INSUFFICIENT_SEATS
+                - TICKET_LIMIT_EXCEEDED
+                - EVENT_NOT_FOUND
+                - EVENT_ALREADY_STARTED
+                - DUPLICATE_EVENT_CODE
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - BOOKING_NOT_FOUND
+                - BOOKING_ALREADY_CANCELLED
+                - EVENT_HAS_BOOKINGS
+                - INTERNAL_SERVER_ERROR
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user (API-01, FR-04, FR-06)
+      description: |
+        Public registration for regular USER accounts (no public admin registration per OD-01).
+        Returns user details only (no JWT token).
+        RECOMMENDED safeguard: rate-limited to 5 attempts/min/IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                  description: Min 8 chars, uppercase, lowercase, number, special char (OWNER DECISION OD-03)
+      responses:
+        '201':
+          description: User registered (no token returned)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Missing fields or password complexity failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered (EC-22)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate user and issue JWT (API-02, FR-04, FR-05, FR-06)
+      description: |
+        Authenticates user by email (OD-05) and password, returning user info and a 15-minute JWT (OD-04).
+        RECOMMENDED safeguard: rate-limited to 5 attempts/min/IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Authenticated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, token]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  token:
+                    type: string
+        '401':
+          description: Invalid credentials (EC-23)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events:
+    get:
+      tags: [Events]
+      summary: List all upcoming events (API-04, FR-08)
+      description: |
+        Public endpoint (OWNER DECISION OD-02 / API-13). Returns upcoming events (startAt > now UTC).
+        Deviation risk: PDF lists this under "Events (Protected)" heading.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated list of upcoming events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventsResponse'
+
+    post:
+      tags: [Events]
+      summary: Create a new event (API-03, FR-07)
+      description: Admin only (FR-17). Enforces case-insensitive unique eventCode (BR-01, OD-06).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventCode, name, venue, category, startAt, ticketPrice, seatsAvailable]
+              properties:
+                eventCode:
+                  type: string
+                  pattern: '^[A-Z0-9-]+$'
+                name:
+                  type: string
+                venue:
+                  type: string
+                category:
+                  $ref: '#/components/schemas/EventCategory'
+                startAt:
+                  type: string
+                  format: date-time
+                ticketPrice:
+                  type: number
+                  minimum: 0
+                  exclusiveMinimum: true
+                seatsAvailable:
+                  type: integer
+                  minimum: 0
+      responses:
+        '201':
+          description: Event created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Invalid fields, past startAt (OD-10), or invalid category
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid, or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Non-admin user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Duplicate event code (BR-01, EC-06)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events/search:
+    get:
+      tags: [Events]
+      summary: Search events by multiple criteria (API-05, FR-09)
+      description: |
+        Public endpoint (OWNER DECISION OD-02 / API-13).
+        Case-insensitive partial match on name and venue; inclusive date and price ranges;
+        min and max filters may be supplied independently (OWNER DECISION OD-19).
+      parameters:
+        - name: name
+          in: query
+          schema:
+            type: string
+        - name: venue
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/EventCategory'
+        - name: startAtGte
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: startAtLte
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: priceGte
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: priceLte
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated matching events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventsResponse'
+        '400':
+          description: Invalid or malformed search parameters / ranges (EC-24)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events/{id}:
+    put:
+      tags: [Events]
+      summary: Update an event's details (API-06, FR-10)
+      description: |
+        Admin only. Partial update allowed.
+        seatsAvailable is excluded from updatable fields; seat inventory changes only via POST /events/{id}/add-seats (API-06).
+        Cannot set startAt in the past (OD-10).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                eventCode:
+                  type: string
+                  pattern: '^[A-Z0-9-]+$'
+                name:
+                  type: string
+                venue:
+                  type: string
+                category:
+                  $ref: '#/components/schemas/EventCategory'
+                startAt:
+                  type: string
+                  format: date-time
+                ticketPrice:
+                  type: number
+                  minimum: 0
+                  exclusiveMinimum: true
+      responses:
+        '200':
+          description: Updated event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Invalid fields, past date (OD-10), or capacity below confirmed bookings (OD-10)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Duplicate event code (BR-01, EC-07)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [Events]
+      summary: Delete an event (API-07, FR-11)
+      description: Admin only. Blocked if event has confirmed bookings (OD-11, EC-18).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+      responses:
+        '204':
+          description: Event deleted (no content)
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Event has confirmed bookings (EVENT_HAS_BOOKINGS, OD-11)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events/{id}/book:
+    post:
+      tags: [Bookings]
+      summary: Book tickets for an event (API-08, FR-12)
+      description: |
+        Authenticated users only. Atomically decrements seatsAvailable and snapshots ticketPrice (BR-02, BR-03, BR-04, BR-06).
+        Allowed only when startAt > current UTC time (OD-08). Max 10 tickets per booking (OD-12).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tickets]
+              properties:
+                tickets:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+      responses:
+        '201':
+          description: Booking confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/Booking'
+        '400':
+          description: Invalid ticket count, >10 tickets, insufficient seats, or past/current event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events/{id}/add-seats:
+    post:
+      tags: [Events]
+      summary: Add seats to an event (API-09, FR-13)
+      description: Admin only. Increases seatsAvailable by positive integer seats.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seats]
+              properties:
+                seats:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Updated event with increased seatsAvailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Invalid seat count (<= 0 or non-integer)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (non-admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /bookings/me:
+    get:
+      tags: [Bookings]
+      summary: List authenticated user's bookings (API-10, FR-14)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated list of the user's bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBookingsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /bookings/{id}/cancel:
+    post:
+      tags: [Bookings]
+      summary: Cancel own booking before event starts (API-11, FR-15)
+      description: |
+        All-or-nothing cancellation (OD-13). Only booking owner may cancel before event start (BR-05).
+        Atomically updates status to CANCELLED and restores ticketCount to events.seatsAvailable.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BookingIdParam'
+      responses:
+        '200':
+          description: Booking cancelled and seats restored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking:
+                    type: object
+                    required: [id, status, ticketCount, seatsRestored]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum: [CANCELLED]
+                      ticketCount:
+                        type: integer
+                      seatsRestored:
+                        type: integer
+        '400':
+          description: Event already started or booking already cancelled (EC-09, EC-10)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (not the booking owner, EC-08)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
