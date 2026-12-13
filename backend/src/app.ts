@@ -40,6 +40,10 @@ export function createApp(options: AppOptions = {}) {
   );
   app.use(express.json());
 
+  app.get('/health', (_req, res) => {
+    res.status(200).json({ status: 'ok', message: 'Event Ticket Booking API is running' });
+  });
+
   const userRepository = new PrismaUserRepository(prismaClient);
   const authService = new AuthService(userRepository, jwtSecret);
   const authController = new AuthController(authService);
