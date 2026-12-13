@@ -247,25 +247,23 @@ Base path: `/api` (full contract in [api-specification.yaml](api-specification.y
 
 ## 10. Screenshots
 
-> Screenshots of the running application will be added here prior to final submission.
-
 #### Login
-`<!-- Screenshot placeholder: screenshots/login.png -->`
+![Login](screenshots/login.png)
 
 #### Registration
-`<!-- Screenshot placeholder: screenshots/registration.png -->`
+![Registration](screenshots/registration.png)
 
 #### Events listing
-`<!-- Screenshot placeholder: screenshots/events-list.png -->`
+![Events listing](screenshots/events-list.png)
 
 #### Booking
-`<!-- Screenshot placeholder: screenshots/booking.png -->`
+![Booking](screenshots/booking.png)
 
 #### My Bookings
-`<!-- Screenshot placeholder: screenshots/my-bookings.png -->`
+![My Bookings](screenshots/my-bookings.png)
 
 #### Admin event management
-`<!-- Screenshot placeholder: screenshots/admin-events.png -->`
+![Admin event management](screenshots/admin-events.png)
 
 ---
 
