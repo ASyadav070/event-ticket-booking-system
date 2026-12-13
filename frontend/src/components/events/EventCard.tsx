@@ -4,6 +4,7 @@ import { bookTickets } from '../../api/bookingApi';
 import { ApiClientError } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
 import type { EventItem } from '../../types';
+import { getEventImage } from '../../utils/eventImages';
 import { formatCurrency, formatUtcDateTime } from '../../utils/validation';
 
 interface EventCardProps {
@@ -51,44 +52,78 @@ export function EventCard({ event, onBooked }: EventCardProps) {
   };
 
   return (
-    <article className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-            {event.category}
-          </span>
-          <span className="text-xs font-mono text-slate-500">
+    <article className="group bg-surface-container-lowest rounded-xl border border-surface-variant overflow-hidden shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+      <div>
+        <Link
+          to={`/events/${event.id}`}
+          state={{ event }}
+          className="block relative aspect-[16/10] overflow-hidden bg-surface-container"
+        >
+          <img
+            src={getEventImage(event.category, event.id)}
+            alt={event.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-on-tertiary-fixed/50 via-transparent to-transparent" />
+          <div className="absolute top-3 left-3 flex items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-surface-container-lowest/95 backdrop-blur-sm px-2.5 py-1 text-[11px] font-semibold tracking-wide text-on-tertiary-fixed">
+              {event.category}
+            </span>
+          </div>
+          <span className="absolute top-3 right-3 rounded-md bg-on-tertiary-fixed/80 backdrop-blur-sm px-2 py-0.5 text-[11px] font-mono text-on-primary">
             {event.eventCode}
           </span>
-        </div>
+        </Link>
 
-        <h2 className="text-lg font-semibold text-slate-900">{event.name}</h2>
-        <p className="text-sm text-slate-600">{event.venue}</p>
-        <p className="text-xs text-slate-500">
-          Starts: {formatUtcDateTime(event.startAt)}
-        </p>
-
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-sm">
-          <span className="font-semibold text-slate-900">
-            {formatCurrency(event.ticketPrice)} / ticket
-          </span>
-          <span
-            className={`font-medium ${
-              isSoldOut ? 'text-red-600' : 'text-emerald-700'
-            }`}
+        <div className="p-5 space-y-2.5">
+          <Link
+            to={`/events/${event.id}`}
+            state={{ event }}
+            className="block font-headline text-lg font-semibold text-on-surface hover:text-primary transition-colors line-clamp-1"
           >
-            {isSoldOut ? 'Sold Out' : `${event.seatsAvailable} seats left`}
-          </span>
+            {event.name}
+          </Link>
+
+          <div className="flex items-center gap-1.5 text-sm text-on-surface-variant">
+            <span className="material-symbols-outlined text-[16px] text-outline">
+              location_on
+            </span>
+            <span className="truncate">{event.venue}</span>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-secondary">
+            <span className="material-symbols-outlined text-[15px] text-outline">
+              calendar_today
+            </span>
+            <span>Starts: {formatUtcDateTime(event.startAt)}</span>
+          </div>
+
+          <div className="flex items-center justify-between pt-3 border-t border-surface-variant text-sm">
+            <span className="font-semibold text-on-surface">
+              {formatCurrency(event.ticketPrice)}{' '}
+              <span className="text-xs font-normal text-secondary">/ ticket</span>
+            </span>
+            <span
+              className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                isSoldOut
+                  ? 'bg-error-container text-on-error-container'
+                  : 'bg-secondary-container text-on-secondary-fixed'
+              }`}
+            >
+              {isSoldOut ? 'Sold Out' : `${event.seatsAvailable} seats left`}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="space-y-2 pt-2 border-t border-slate-100">
+      <div className="px-5 pb-5 pt-3 border-t border-surface-variant/60 space-y-2.5 bg-surface-container-low/40">
         {isAuthenticated ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor={`tickets-${event.id}`}
-                className="text-xs font-medium text-slate-700"
+                className="text-xs font-medium text-on-surface-variant"
               >
                 Tickets (1–{maxSelectable})
               </label>
@@ -100,43 +135,54 @@ export function EventCard({ event, onBooked }: EventCardProps) {
                 value={tickets}
                 disabled={bookDisabled}
                 onChange={(e) => setTickets(Number(e.target.value))}
-                className="w-20 rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900 disabled:bg-slate-100"
+                className="w-20 min-h-[36px] rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-on-tertiary-fixed"
               />
             </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-600">
-              <span>Total:</span>
-              <span className="font-semibold text-slate-900">
-                {formatCurrency(event.ticketPrice * (Number.isFinite(tickets) ? tickets : 0))}
-              </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={bookDisabled}
+                onClick={handleBook}
+                className="flex-1 min-h-[40px] rounded-lg bg-primary-container px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary disabled:bg-surface-container-highest disabled:text-secondary disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                {submitting
+                  ? 'Booking...'
+                  : isStarted
+                    ? 'Event Started'
+                    : isSoldOut
+                      ? 'Sold Out'
+                      : 'Book Tickets'}
+              </button>
+              <Link
+                to={`/events/${event.id}`}
+                state={{ event }}
+                className="min-h-[40px] inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-xs font-semibold text-on-tertiary-fixed hover:bg-surface-container transition-colors"
+              >
+                Details
+              </Link>
             </div>
-
-            <button
-              type="button"
-              disabled={bookDisabled}
-              onClick={handleBook}
-              className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              {submitting
-                ? 'Booking...'
-                : isStarted
-                  ? 'Event Started'
-                  : isSoldOut
-                    ? 'Sold Out'
-                    : 'Book'}
-            </button>
           </div>
         ) : (
-          <Link
-            to="/login"
-            className="block w-full text-center rounded-lg border border-indigo-600 px-4 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50 transition-colors"
-          >
-            Login to Book
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/events/${event.id}`}
+              state={{ event }}
+              className="flex-1 min-h-[40px] inline-flex items-center justify-center rounded-lg bg-on-tertiary-fixed px-4 py-2 text-sm font-semibold text-on-primary hover:bg-on-tertiary-fixed-variant transition-colors"
+            >
+              View Details
+            </Link>
+            <Link
+              to="/login"
+              className="min-h-[40px] inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+            >
+              Sign in
+            </Link>
+          </div>
         )}
 
         {error && (
-          <p role="alert" className="text-xs text-red-600 font-medium">
+          <p role="alert" className="text-xs text-error font-medium">
             {error}
           </p>
         )}

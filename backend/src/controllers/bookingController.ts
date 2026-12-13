@@ -11,8 +11,8 @@ export class BookingController {
     ): Promise<void> => {
         try {
             const userId = req.user!.id;
-            const page = req.query.page ? parseInt(req.query.page as string) : 1;
-            const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
+            const page = Math.max(1, req.query.page ? parseInt(req.query.page as string) : 1);
+            const limit = Math.max(1, Math.min(100, req.query.limit ? parseInt(req.query.limit as string) : 10));
             const result = await this.bookingService.listUserBookings(userId, page, limit);
             res.status(200).json(result);
         } catch (error) {

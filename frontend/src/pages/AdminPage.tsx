@@ -21,7 +21,8 @@ export function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Create form state
+  // Create modal state
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [eventCode, setEventCode] = useState('');
   const [name, setName] = useState('');
   const [venue, setVenue] = useState('');
@@ -30,12 +31,15 @@ export function AdminPage() {
   const [ticketPrice, setTicketPrice] = useState('50');
   const [seatsAvailable, setSeatsAvailable] = useState('100');
 
-  // Edit & add-seats state
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // Edit modal state
+  const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [editName, setEditName] = useState('');
   const [editVenue, setEditVenue] = useState('');
   const [editPrice, setEditPrice] = useState('');
-  const [seatsToAdd, setSeatsToAdd] = useState<Record<string, string>>({});
+
+  // Add-seats modal state
+  const [seatsEvent, setSeatsEvent] = useState<EventItem | null>(null);
+  const [seatsToAdd, setSeatsToAdd] = useState('25');
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -64,7 +68,9 @@ export function AdminPage() {
     setSuccess(null);
 
     if (!isValidEventCode(eventCode)) {
-      setError('Event code must contain only uppercase letters, numbers, and hyphens.');
+      setError(
+        'Event code must contain only uppercase letters, numbers, and hyphens.',
+      );
       return;
     }
 
@@ -88,6 +94,9 @@ export function AdminPage() {
       setName('');
       setVenue('');
       setStartAt('');
+      setTicketPrice('50');
+      setSeatsAvailable('100');
+      setShowCreateModal(false);
       await loadEvents();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -98,24 +107,27 @@ export function AdminPage() {
     }
   };
 
-  const startEdit = (ev: EventItem) => {
-    setEditingId(ev.id);
+  const openEdit = (ev: EventItem) => {
+    setEditingEvent(ev);
     setEditName(ev.name);
     setEditVenue(ev.venue);
     setEditPrice(String(ev.ticketPrice));
   };
 
-  const handleUpdate = async (id: string) => {
+  const handleEditSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingEvent) return;
     setError(null);
     setSuccess(null);
+
     try {
-      await updateEvent(id, {
+      await updateEvent(editingEvent.id, {
         name: editName.trim(),
         venue: editVenue.trim(),
         ticketPrice: Number(editPrice),
       });
-      setEditingId(null);
-      setSuccess('Event updated.');
+      setSuccess(`Event ${editingEvent.eventCode} updated.`);
+      setEditingEvent(null);
       await loadEvents();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -126,34 +138,23 @@ export function AdminPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleAddSeatsSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!seatsEvent) return;
     setError(null);
     setSuccess(null);
-    try {
-      await deleteEvent(id);
-      setSuccess('Event deleted.');
-      await loadEvents();
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message);
-      } else {
-        setError('Failed to delete event.');
-      }
-    }
-  };
 
-  const handleAddSeats = async (id: string) => {
-    setError(null);
-    setSuccess(null);
-    const amount = Number(seatsToAdd[id] ?? 0);
-    if (!Number.isInteger(amount) || amount < 1) {
+    const count = Number(seatsToAdd);
+    if (!Number.isInteger(count) || count < 1) {
       setError('Seats to add must be a positive integer.');
       return;
     }
+
     try {
-      await addEventSeats(id, amount);
-      setSeatsToAdd((prev) => ({ ...prev, [id]: '' }));
-      setSuccess(`Added ${amount} seat(s).`);
+      await addEventSeats(seatsEvent.id, count);
+      setSuccess(`Added ${count} seat(s) to ${seatsEvent.eventCode}.`);
+      setSeatsEvent(null);
+      setSeatsToAdd('25');
       await loadEvents();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -164,240 +165,499 @@ export function AdminPage() {
     }
   };
 
+  const handleDelete = async (ev: EventItem) => {
+    setError(null);
+    setSuccess(null);
+    try {
+      await deleteEvent(ev.id);
+      setSuccess(`Event ${ev.eventCode} deleted.`);
+      await loadEvents();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setError(err.message);
+      } else {
+        setError('Failed to delete event.');
+      }
+    }
+  };
+
+  const totalSeats = events.reduce((sum, ev) => sum + ev.seatsAvailable, 0);
+
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Admin Event Management</h1>
-        <p className="text-sm text-slate-600">
-          Create, update, delete events, and add seat capacity.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-surface-variant pb-5">
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-primary-container mb-1">
+            Administration
+          </p>
+          <h1 className="font-headline text-3xl font-bold text-on-surface tracking-tight">
+            Event Management
+          </h1>
+          <p className="text-sm text-secondary mt-1">
+            Create, edit, and manage seat inventory for upcoming events.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateModal(true)}
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-primary-container px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary transition-colors cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[20px]">add</span>
+          Create Event
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-xl bg-surface-container-lowest border border-surface-variant p-5">
+          <p className="text-xs font-semibold text-secondary">Active Events</p>
+          <p className="font-headline text-2xl font-bold text-on-surface mt-1">
+            {events.length}
+          </p>
+        </div>
+        <div className="rounded-xl bg-surface-container-lowest border border-surface-variant p-5">
+          <p className="text-xs font-semibold text-secondary">
+            Total Available Seats
+          </p>
+          <p className="font-headline text-2xl font-bold text-on-surface mt-1">
+            {totalSeats}
+          </p>
+        </div>
+        <div className="rounded-xl bg-surface-container-lowest border border-surface-variant p-5">
+          <p className="text-xs font-semibold text-secondary">Categories</p>
+          <p className="font-headline text-2xl font-bold text-on-surface mt-1">
+            {new Set(events.map((e) => e.category)).size}
+          </p>
+        </div>
       </div>
 
       {error && <Alert variant="error" message={error} />}
       {success && <Alert variant="success" message={success} />}
 
-      <form
-        onSubmit={handleCreate}
-        className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4"
-      >
-        <h2 className="text-lg font-semibold text-slate-900">Create New Event</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="admin-code" className="block text-xs font-medium text-slate-700 mb-1">
-              Event Code
-            </label>
-            <input
-              id="admin-code"
-              type="text"
-              required
-              placeholder="CONCERT-2026-001"
-              value={eventCode}
-              onChange={(e) => setEventCode(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
+      {loading ? (
+        <div className="h-48 rounded-xl bg-surface-container-low border border-surface-variant animate-pulse" />
+      ) : events.length === 0 ? (
+        <div className="rounded-xl border border-surface-variant bg-surface-container-lowest p-10 text-center">
+          <p className="text-sm text-secondary">
+            No events found. Click &ldquo;Create Event&rdquo; to add one.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="hidden md:block bg-surface-container-lowest rounded-xl border border-surface-variant overflow-hidden shadow-sm">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-surface-variant bg-surface-container-low text-xs font-semibold text-secondary">
+                  <th className="py-3.5 px-4">Code</th>
+                  <th className="py-3.5 px-4">Event</th>
+                  <th className="py-3.5 px-4">Category</th>
+                  <th className="py-3.5 px-4">Start (UTC)</th>
+                  <th className="py-3.5 px-4">Price</th>
+                  <th className="py-3.5 px-4">Seats</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-variant text-sm">
+                {events.map((ev) => (
+                  <tr
+                    key={ev.id}
+                    className="hover:bg-surface-container-low/50 transition-colors"
+                  >
+                    <td className="py-3.5 px-4 font-mono text-xs text-secondary">
+                      {ev.eventCode}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <p className="font-semibold text-on-surface">{ev.name}</p>
+                      <p className="text-xs text-secondary">{ev.venue}</p>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="inline-flex rounded-full bg-secondary-container px-2.5 py-0.5 text-xs font-semibold text-on-secondary-fixed">
+                        {ev.category}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-secondary">
+                      {formatUtcDateTime(ev.startAt)}
+                    </td>
+                    <td className="py-3.5 px-4 font-medium text-on-surface">
+                      {formatCurrency(ev.ticketPrice)}
+                    </td>
+                    <td className="py-3.5 px-4 font-medium text-on-surface">
+                      {ev.seatsAvailable}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeatsEvent(ev);
+                            setSeatsToAdd('25');
+                          }}
+                          className="px-2.5 py-1.5 rounded-md border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                        >
+                          + Seats
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(ev)}
+                          className="px-2.5 py-1.5 rounded-md border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(ev)}
+                          className="px-2.5 py-1.5 rounded-md border border-error text-xs font-semibold text-error hover:bg-error-container/50 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div>
-            <label htmlFor="admin-name" className="block text-xs font-medium text-slate-700 mb-1">
-              Name
-            </label>
-            <input
-              id="admin-name"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
+
+          <div className="md:hidden space-y-4">
+            {events.map((ev) => (
+              <article
+                key={ev.id}
+                className="bg-surface-container-lowest rounded-xl border border-surface-variant p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex rounded-full bg-secondary-container px-2.5 py-0.5 text-xs font-semibold text-on-secondary-fixed">
+                    {ev.category}
+                  </span>
+                  <span className="font-mono text-xs text-secondary">
+                    {ev.eventCode}
+                  </span>
+                </div>
+                <div>
+                  <h2 className="font-headline text-base font-semibold text-on-surface">
+                    {ev.name}
+                  </h2>
+                  <p className="text-xs text-secondary">{ev.venue}</p>
+                </div>
+                <div className="flex items-center justify-between text-xs text-secondary pt-2 border-t border-surface-variant">
+                  <span>{formatCurrency(ev.ticketPrice)}</span>
+                  <span>{ev.seatsAvailable} seats</span>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeatsEvent(ev);
+                      setSeatsToAdd('25');
+                    }}
+                    className="flex-1 min-h-[38px] rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                  >
+                    + Seats
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(ev)}
+                    className="flex-1 min-h-[38px] rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(ev)}
+                    className="flex-1 min-h-[38px] rounded-lg border border-error text-xs font-semibold text-error hover:bg-error-container/50 cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
-          <div>
-            <label htmlFor="admin-venue" className="block text-xs font-medium text-slate-700 mb-1">
-              Venue
-            </label>
-            <input
-              id="admin-venue"
-              type="text"
-              required
-              value={venue}
-              onChange={(e) => setVenue(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="admin-category" className="block text-xs font-medium text-slate-700 mb-1">
-              Category
-            </label>
-            <select
-              id="admin-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as EventCategory)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="CONCERT">CONCERT</option>
-              <option value="CONFERENCE">CONFERENCE</option>
-              <option value="SPORTS">SPORTS</option>
-              <option value="THEATRE">THEATRE</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="admin-start" className="block text-xs font-medium text-slate-700 mb-1">
-              Start Date & Time
-            </label>
-            <input
-              id="admin-start"
-              type="datetime-local"
-              required
-              value={startAt}
-              onChange={(e) => setStartAt(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="admin-price" className="block text-xs font-medium text-slate-700 mb-1">
-                Price
-              </label>
-              <input
-                id="admin-price"
-                type="number"
-                min={0.01}
-                step="0.01"
-                required
-                value={ticketPrice}
-                onChange={(e) => setTicketPrice(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-              />
+        </>
+      )}
+
+      {showCreateModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-event-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-on-tertiary-fixed/50 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-surface-container-lowest border border-surface-variant p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2
+                id="create-event-title"
+                className="font-headline text-xl font-bold text-on-surface"
+              >
+                Create Event
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                aria-label="Close create event modal"
+                className="p-1.5 rounded-lg text-secondary hover:bg-surface-container cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
             </div>
-            <div>
-              <label htmlFor="admin-seats" className="block text-xs font-medium text-slate-700 mb-1">
-                Initial Seats
-              </label>
-              <input
-                id="admin-seats"
-                type="number"
-                min={0}
-                required
-                value={seatsAvailable}
-                onChange={(e) => setSeatsAvailable(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-              />
-            </div>
+            <form onSubmit={handleCreate} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                    Event Code
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="JAZZ-2026"
+                    value={eventCode}
+                    onChange={(e) => setEventCode(e.target.value)}
+                    className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as EventCategory)
+                    }
+                    className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                  >
+                    <option value="CONCERT">CONCERT</option>
+                    <option value="CONFERENCE">CONFERENCE</option>
+                    <option value="SPORTS">SPORTS</option>
+                    <option value="THEATRE">THEATRE</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Event Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Venue
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={venue}
+                  onChange={(e) => setVenue(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Start Date & Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={startAt}
+                  onChange={(e) => setStartAt(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                    Ticket Price
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    required
+                    value={ticketPrice}
+                    onChange={(e) => setTicketPrice(e.target.value)}
+                    className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                    Seats Available
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={seatsAvailable}
+                    onChange={(e) => setSeatsAvailable(e.target.value)}
+                    className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="min-h-[42px] px-4 py-2 rounded-lg border border-outline-variant text-sm font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 py-2 rounded-lg bg-primary-container text-on-primary text-sm font-semibold hover:bg-primary cursor-pointer"
+                >
+                  Create Event
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-        <button
-          type="submit"
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+      )}
+
+      {editingEvent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-event-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-on-tertiary-fixed/50 backdrop-blur-xs p-4"
         >
-          Create Event
-        </button>
-      </form>
-
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-slate-900">Manage Upcoming Events</h2>
-        {loading ? (
-          <p className="text-sm text-slate-600">Loading events...</p>
-        ) : events.length === 0 ? (
-          <p className="text-sm text-slate-600">No upcoming events.</p>
-        ) : (
-          events.map((ev) => (
-            <div
-              key={ev.id}
-              className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3"
-            >
-              {editingId === ev.id ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    aria-label="Edit event name"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    aria-label="Edit event venue"
-                    value={editVenue}
-                    onChange={(e) => setEditVenue(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    aria-label="Edit ticket price"
-                    type="number"
-                    min={0.01}
-                    step="0.01"
-                    value={editPrice}
-                    onChange={(e) => setEditPrice(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleUpdate(ev.id)}
-                      className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white cursor-pointer"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(null)}
-                      className="rounded-md border border-slate-300 px-3 py-1 text-xs cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {ev.name}{' '}
-                      <span className="text-xs font-mono text-slate-500">
-                        ({ev.eventCode})
-                      </span>
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      {ev.venue} • {ev.category} • {formatUtcDateTime(ev.startAt)} •{' '}
-                      {formatCurrency(ev.ticketPrice)} • {ev.seatsAvailable} seats
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="number"
-                      min={1}
-                      placeholder="+Seats"
-                      aria-label={`Add seats for ${ev.name}`}
-                      value={seatsToAdd[ev.id] ?? ''}
-                      onChange={(e) =>
-                        setSeatsToAdd((prev) => ({ ...prev, [ev.id]: e.target.value }))
-                      }
-                      className="w-20 rounded-md border border-slate-300 px-2 py-1 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleAddSeats(ev.id)}
-                      className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
-                    >
-                      Add Seats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEdit(ev)}
-                      className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(ev.id)}
-                      className="rounded-md border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              )}
+          <div className="w-full max-w-md rounded-2xl bg-surface-container-lowest border border-surface-variant p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2
+                id="edit-event-title"
+                className="font-headline text-xl font-bold text-on-surface"
+              >
+                Edit Event ({editingEvent.eventCode})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingEvent(null)}
+                aria-label="Close edit event modal"
+                className="p-1.5 rounded-lg text-secondary hover:bg-surface-container cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
             </div>
-          ))
-        )}
-      </div>
+            <form onSubmit={handleEditSave} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Event Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Venue
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editVenue}
+                  onChange={(e) => setEditVenue(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Ticket Price
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  required
+                  value={editPrice}
+                  onChange={(e) => setEditPrice(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingEvent(null)}
+                  className="min-h-[42px] px-4 py-2 rounded-lg border border-outline-variant text-sm font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 py-2 rounded-lg bg-primary-container text-on-primary text-sm font-semibold hover:bg-primary cursor-pointer"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {seatsEvent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-seats-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-on-tertiary-fixed/50 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-surface-container-lowest border border-surface-variant p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2
+                id="add-seats-title"
+                className="font-headline text-xl font-bold text-on-surface"
+              >
+                Add Seats ({seatsEvent.eventCode})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSeatsEvent(null)}
+                aria-label="Close add seats modal"
+                className="p-1.5 rounded-lg text-secondary hover:bg-surface-container cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <p className="text-xs text-secondary mb-4">
+              Current available seats: <strong>{seatsEvent.seatsAvailable}</strong>
+            </p>
+            <form onSubmit={handleAddSeatsSave} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  Seats to Add
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={seatsToAdd}
+                  onChange={(e) => setSeatsToAdd(e.target.value)}
+                  className="w-full min-h-[42px] rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSeatsEvent(null)}
+                  className="min-h-[42px] px-4 py-2 rounded-lg border border-outline-variant text-sm font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 py-2 rounded-lg bg-primary-container text-on-primary text-sm font-semibold hover:bg-primary cursor-pointer"
+                >
+                  Add Seats
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
