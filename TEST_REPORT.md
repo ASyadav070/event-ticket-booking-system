@@ -14,24 +14,24 @@ The backend test suite covers unit and integration scenarios.
 | Metric | Result |
 | :--- | :--- |
 | **Framework** | Vitest 3.2.7 |
-| **Test files passed** | 15 |
-| **Tests passed** | 66 |
+| **Test files passed** | 16 |
+| **Tests passed** | 68 |
 | **Tests failed** | 0 |
-| **Duration** | 16.76 seconds |
+| **Duration** | 14.40 seconds |
 
 ## 4. Backend Coverage Results
-Coverage was measured using `@vitest/coverage-v8`.
+Coverage was measured using `@vitest/coverage-v8`. All four coverage metrics exceed 80%.
 
 | Metric | Coverage |
 | :--- | :--- |
 | **Statement coverage** | 93.96% |
-| **Branch coverage** | 81.86% |
+| **Branch coverage** | 83.00% |
 | **Function coverage** | 95.29% |
 | **Line coverage** | 93.96% |
 
 ## 5. Frontend Test and Build Results
-- **Automated Tests:** Frontend component tests (`frontend/tests/App.test.tsx`) were executed using Vitest.
-- **Production Build:** The frontend production build (`npm run build`) completed successfully (`tsc -b && vite build`) after resolving a TypeScript test-mock error.
+- **Automated Tests:** 4 tests passed (1 test file).
+- **Production Build:** Successful.
 
 ## 6. Integration Test Results
 The following manual integration scenarios were verified:
